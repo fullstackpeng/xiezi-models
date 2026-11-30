@@ -78,27 +78,33 @@ def model_for(folder, labels):
     return None
 
 
-def features(paths):
+def features(paths, mirror_aware=False):
     crops = [cv2.imread(str(path)) for path in paths]
     if any(crop is None for crop in crops):
         raise HTTPException(422, "无法读取一张或多张裁图。")
     with weights_lock:
         model, transform = side_encoder()
-    return SideClassifier.extract_features(model, transform, crops).clone()
+    original = SideClassifier.extract_features(model, transform, crops)
+    if not mirror_aware:
+        return original.clone()
+    mirrored = SideClassifier.extract_features(model, transform, [cv2.flip(crop, 1) for crop in crops])
+    # Mirrored images swap feet. Symmetric appearance cancels in the feature difference.
+    return F.normalize(original - mirrored)
 
 
-def train(folder, labels):
+def train(folder, labels, *, mirror_aware=True):
     counts = {side: list(labels.values()).count(side) for side in sides}
     if min(counts.values()) < 2:
         raise HTTPException(422, "训练前请至少标注两张左脚和两张右脚。")
     items = sorted(labels.items())
     paths = [crop_file(folder, name) for name, _ in items]
-    vectors = torch.cat([features(paths[i:i + 16]) for i in range(0, len(paths), 16)])
+    vectors = torch.cat([features(paths[i:i + 16], mirror_aware) for i in range(0, len(paths), 16)])
     targets = torch.tensor([sides.index(side) for _, side in items], dtype=torch.float32)
     sample_weights = torch.tensor([1 / counts[side] for _, side in items])
-    head = torch.nn.Linear(vectors.shape[1], 1)
+    head = torch.nn.Linear(vectors.shape[1], 1, bias=not mirror_aware)
     torch.nn.init.zeros_(head.weight)
-    torch.nn.init.zeros_(head.bias)
+    if head.bias is not None:
+        torch.nn.init.zeros_(head.bias)
     optimizer = torch.optim.LBFGS(head.parameters(), max_iter=60, line_search_fn="strong_wolfe")
 
     def loss():
@@ -110,7 +116,9 @@ def train(folder, labels):
 
     optimizer.step(loss)
     return {"id": uuid4().hex, "training_labels": signature(labels), "counts": counts,
-            "weight": head.weight.detach().flatten().tolist(), "bias": head.bias.item()}
+            "weight": head.weight.detach().flatten().tolist(),
+            "bias": head.bias.item() if head.bias is not None else 0.0,
+            "mirror_aware": mirror_aware}
 
 
 def predict(folder, names, model, threshold):
@@ -118,7 +126,7 @@ def predict(folder, names, model, threshold):
     results = {}
     for offset in range(0, len(names), 16):
         batch = names[offset:offset + 16]
-        vectors = features([crop_file(folder, name) for name in batch])
+        vectors = features([crop_file(folder, name) for name in batch], model.get("mirror_aware", False))
         probabilities = (vectors @ weight + model["bias"]).sigmoid().tolist()
         for name, right in zip(batch, probabilities):
             confidence = max(right, 1 - right)
