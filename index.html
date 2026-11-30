@@ -8,7 +8,16 @@
         * { box-sizing: border-box; }
         body { margin: 0; background: #f2f5f2; color: #19352c; font: 16px system-ui, sans-serif; }
         main { max-width: 960px; margin: auto; padding: 32px 20px; }
-        h1 { margin: 0 0 24px; }
+        h1 { margin: 0 0 20px; }
+        h2 { font-size: 1.25rem; margin: 0 0 14px; }
+        nav { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 22px; }
+        nav a { color: #216347; text-underline-offset: 4px; }
+        section { scroll-margin-top: 12px; }
+        input, select { max-width: 100%; font: inherit; }
+        select { min-width: 8em; padding: 6px; }
+        .status { min-height: 1.5em; margin: 10px 0; }
+        progress { width: min(400px, 100%); accent-color: #216347; }
+        .secondary { background: #edf3ee; color: #19352c; }
         section { background: white; padding: 20px; border-radius: 14px; margin: 16px 0; }
         .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
         button { border: 0; border-radius: 8px; padding: 10px 14px; background: #216347; color: white; cursor: pointer; }
@@ -18,7 +27,7 @@
         .stage { position: relative; }
         canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
         canvas.selecting { pointer-events: auto; cursor: crosshair; touch-action: none; }
-        #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; }
+        .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; }
         figure { margin: 0; background: #edf3ee; border-radius: 8px; overflow: hidden; }
         figure img { width: 100%; height: 120px; object-fit: contain; display: block; }
         figcaption { padding: 8px 12px; }
@@ -28,36 +37,76 @@
 <body>
 <main>
     <h1>鞋子模型训练</h1>
-    <section>
-        <label>选择视频 <input id="file" type="file" accept="video/*"></label>
-        <p>暂停在一只鞋清晰可见的画面，点击「框选单只鞋」，拖动鼠标框住整只鞋。要自动标注左右脚，请各框选一只作为参考。</p>
+    <nav aria-label="操作步骤">
+        <a href="#videos">1. 视频管理</a>
+        <a href="#match">2. 框选与测试</a>
+        <a href="#scan">3. 按间隔扫描</a>
+        <a href="#training">4. 标注与训练</a>
+        <a href="#batch">5. 批量分析</a>
+    </nav>
+    <section id="videos">
+        <h2>1. 视频管理</h2>
+        <form id="upload-form" class="tools">
+            <label>本地视频 <input id="file" type="file" accept="video/*,.mkv,.avi" required></label>
+            <button id="upload">上传视频</button>
+        </form>
+        <div class="tools">
+            <label for="video-list">已保存的视频</label>
+            <select id="video-list"><option value="">请选择视频</option></select>
+        </div>
+        <p id="video-status" class="status" role="status"></p>
+    </section>
+
+    <section id="match">
+        <h2>2. 框选与测试</h2>
+        <p>暂停视频，点击「框选单只鞋」，拖动鼠标框住整只鞋。可跳到其他时间点测试。</p>
         <div class="stage" id="stage" hidden>
-            <video id="video" controls playsinline></video>
+            <video id="video" controls playsinline preload="metadata"></video>
             <canvas id="overlay"></canvas>
         </div>
         <div class="tools">
-            <label>参考鞋脚别
-                <select id="reference-side">
-                    <option value="unknown">不区分</option>
-                    <option value="left">左脚</option>
-                    <option value="right">右脚</option>
-                </select>
-            </label>
             <button id="select" disabled>框选单只鞋</button>
             <span id="reference"></span>
+            <label>检测置信度 <input id="threshold" type="number" min="0.01" max="0.99" step="0.01" value="0.25" required></label>
+            <button id="preview" disabled>测试当前帧</button>
         </div>
+        <p id="status" class="status" role="status"></p>
+        <div id="results" class="gallery"></div>
     </section>
-    <section>
+
+    <section id="scan">
+        <h2>3. 按间隔扫描</h2>
+        <p>从 0 秒开始按间隔取帧。每个采样点都保存整帧截图，有匹配时另外保存鞋子裁图。</p>
         <div class="tools">
-            <label>模型置信度阈值 <input id="threshold" type="number" min="0.01" max="0.99" step="0.01" value="0.25" required></label>
-            <label>扫描间隔（秒） <input id="interval" type="number" min="0.1" step="0.1" value="1.0" required></label>
+            <label>扫描间隔（秒） <input id="scan-interval" type="number" min="0.1" step="0.1" value="25" required></label>
+            <button id="scan-start" disabled>开始扫描</button>
+            <label>扫描记录 <select id="scan-list" disabled></select></label>
         </div>
+        <progress id="scan-progress" aria-label="扫描进度" hidden></progress>
+        <p id="scan-status" class="status" role="status"></p>
+    </section>
+
+    <section id="training">
+        <h2>4. 标注与训练</h2>
+        <p>从裁图中选取清晰、角度不同的样本。左右脚各标至少两张即可启动训练。</p>
         <div class="tools">
-            <button id="preview" disabled>匹配当前帧</button>
-            <button id="export" disabled>扫描视频并下载 ZIP</button>
+            <button id="train" disabled>训练左右脚模型</button>
+            <span id="label-count"></span>
         </div>
-        <p id="status" role="status" aria-live="polite"></p>
-        <div id="results"></div>
+        <p id="train-status" class="status" role="status"></p>
+        <div id="training-gallery" class="gallery"></div>
+        <div id="training-pages" class="tools" hidden></div>
+    </section>
+
+    <section id="batch">
+        <h2>5. 批量分析</h2>
+        <div class="tools">
+            <label>脚别置信度 <input id="side-threshold" type="number" min="0.5" max="0.99" step="0.01" value="0.60" required></label>
+            <button id="predict" disabled>分析未标注裁图</button>
+        </div>
+        <p id="predict-status" class="status" role="status"></p>
+        <div id="prediction-gallery" class="gallery"></div>
+        <div id="prediction-pages" class="tools" hidden></div>
     </section>
 </main>
 <script src="/app.js" defer></script>

@@ -93,12 +93,16 @@ class SideClassifier:
         self.sides = list(references)
         self.examples = self.features(list(references.values()))
 
-    @torch.inference_mode()
     def features(self, crops):
+        return self.extract_features(self.model, self.transform, crops)
+
+    @staticmethod
+    @torch.inference_mode()
+    def extract_features(model, transform, crops):
         images = torch.stack([
-            self.transform(Image.fromarray(crop[:, :, ::-1])) for crop in crops
+            transform(Image.fromarray(crop[:, :, ::-1])) for crop in crops
         ])
-        features = F.adaptive_avg_pool2d(self.model(images), (4, 4)).flatten(1)
+        features = F.adaptive_avg_pool2d(model(images), (4, 4)).flatten(1)
         return F.normalize(features)
 
     def classify(self, frame, boxes):
