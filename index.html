@@ -5,26 +5,61 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>鞋子模型训练</title>
     <style>
-        body {
-            margin: 0;
-            min-height: 100vh;
-            display: grid;
-            place-items: center;
-            background: #f2f5f2;
-            color: #19352c;
-            font-family: system-ui, sans-serif;
-        }
-
-        h1 {
-            margin: 0;
-            padding: 1rem;
-            font-size: clamp(2rem, 7vw, 4rem);
-        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f2f5f2; color: #19352c; font: 16px system-ui, sans-serif; }
+        main { max-width: 960px; margin: auto; padding: 32px 20px; }
+        h1 { margin: 0 0 24px; }
+        section { background: white; padding: 20px; border-radius: 14px; margin: 16px 0; }
+        .tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
+        button { border: 0; border-radius: 8px; padding: 10px 14px; background: #216347; color: white; cursor: pointer; }
+        button:disabled { opacity: .45; cursor: default; }
+        input[type=number] { width: 5.5em; }
+        video { display: block; width: 100%; }
+        .stage { position: relative; }
+        canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+        canvas.selecting { pointer-events: auto; cursor: crosshair; touch-action: none; }
+        #results { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px; }
+        figure { margin: 0; background: #edf3ee; border-radius: 8px; overflow: hidden; }
+        figure img { width: 100%; height: 120px; object-fit: contain; display: block; }
+        figcaption { padding: 8px 12px; }
+        [hidden] { display: none !important; }
     </style>
 </head>
 <body>
-    <main>
-        <h1>鞋子模型训练</h1>
-    </main>
+<main>
+    <h1>鞋子模型训练</h1>
+    <section>
+        <label>选择视频 <input id="file" type="file" accept="video/*"></label>
+        <p>暂停在一只鞋清晰可见的画面，点击「框选单只鞋」，拖动鼠标框住整只鞋。要自动标注左右脚，请各框选一只作为参考。</p>
+        <div class="stage" id="stage" hidden>
+            <video id="video" controls playsinline></video>
+            <canvas id="overlay"></canvas>
+        </div>
+        <div class="tools">
+            <label>参考鞋脚别
+                <select id="reference-side">
+                    <option value="unknown">不区分</option>
+                    <option value="left">左脚</option>
+                    <option value="right">右脚</option>
+                </select>
+            </label>
+            <button id="select" disabled>框选单只鞋</button>
+            <span id="reference"></span>
+        </div>
+    </section>
+    <section>
+        <div class="tools">
+            <label>模型置信度阈值 <input id="threshold" type="number" min="0.01" max="0.99" step="0.01" value="0.25" required></label>
+            <label>扫描间隔（秒） <input id="interval" type="number" min="0.1" step="0.1" value="1.0" required></label>
+        </div>
+        <div class="tools">
+            <button id="preview" disabled>匹配当前帧</button>
+            <button id="export" disabled>扫描视频并下载 ZIP</button>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
+        <div id="results"></div>
+    </section>
+</main>
+<script src="/app.js" defer></script>
 </body>
 </html>
